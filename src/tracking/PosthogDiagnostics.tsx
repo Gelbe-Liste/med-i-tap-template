@@ -23,7 +23,7 @@ export default function PosthogDiagnostics() {
     setQaTrace(trace);
     sendToPosthog("med.i.qa", { qa_only: true, qa_trace_id: trace, trigger_source: "manual_diagnostic" });
   };
-  const label = (value) => value ? "Ja" : "Nein";
+  const label = (value: boolean) => value ? "Ja" : "Nein";
   return (
     <aside aria-label="PostHog Testdiagnose" style={{position:"fixed",top:12,right:12,zIndex:10011,width:"min(340px,calc(100vw - 24px))",maxHeight:"55vh",overflowY:"auto",background:"#fff",color:"#161616",border:"2px solid #161616",borderRadius:12,padding:14,boxShadow:"0 4px 20px #0004",font:"13px/1.45 Arial,sans-serif"}}>
       <strong style={{display:"block",fontSize:15,marginBottom:7}}>PostHog · Diagnose (nur QA)</strong>

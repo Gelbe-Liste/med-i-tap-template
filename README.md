@@ -1,4 +1,6 @@
-# Gelbe Liste · med.i.tap Mastertemplate v22
+> **Aktueller Stand v22.1:** TypeScript-Buildkorrektur der PostHog-Diagnose. Siehe `UPDATE-2026-11-26-v22.1-BUILD-FIX.md`.
+
+# Gelbe Liste · med.i.tap Mastertemplate v22.1
 
 Dieses Paket beruht auf **med.i.tap v20 (Piano + PostHog + Consent)**. Zusätzlich übernommen: der auf `med.i.scroll v6.11` nachweislich funktionierende **PostHog EU Same-Origin Vercel-Proxy** (`/_medi/r`). Die frühere Vercel-Web-Analytics-Variante v21 ist **nicht** Bestandteil dieser Version.
 
