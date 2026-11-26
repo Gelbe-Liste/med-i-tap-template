@@ -1,3 +1,4 @@
+import { initPosthogTracking, setPosthogTrackingContext, sendToPosthog } from "./posthog.js";
 type PianoValue = string | number | boolean | string[] | number[] | boolean[];
 type PianoProperties = Record<string, PianoValue | undefined | null>;
 
@@ -11,6 +12,8 @@ const sentOnce = new Set<string>();
 const pendingEvents: QueuedEvent[] = [];
 let persistentContext: Record<string, PianoValue> = { is_PAP: 1 };
 let initPromise: Promise<void> | null = null;
+let pianoAllowed = false;
+let latestPianoPage: QueuedEvent | null = null;
 
 const pianoEnabled = String(import.meta.env.VITE_PIANO_ENABLED || "false").toLowerCase() === "true";
 const pianoSiteId = Number(import.meta.env.VITE_PIANO_SITE_ID || 640794);
@@ -77,17 +80,17 @@ function configureConsentLayer() {
   }
 
   w.pdl = w.pdl || {};
-  w.pdl.requireConsent = true;
-  if (!essentialApproved) return; // Vorgaben der zentralen Consent-Plattform unverändert lassen.
+  w.pdl.requireConsent = "v2";
   const previousConsent = w.pdl.consent || {};
   w.pdl.consent = {
     ...previousConsent,
     products: Array.from(new Set([...(previousConsent.products || []), "PA"])),
     defaultPreset: {
       ...(previousConsent.defaultPreset || {}),
-      PA: "essential"
+      PA: "opt-out" // Sicherer Standard; Opt-in erst bei bewusster Einwilligung.
     }
   };
+  if (!essentialApproved) return; // Keine pauschale Essential-Klassifikation ohne zusätzliche Freigabe.
 
   w.pdl.consent_items = w.pdl.consent_items || {};
   const previousPaItems = w.pdl.consent_items.PA || {};
@@ -131,7 +134,7 @@ function loadPianoSdk() {
 
 function flushQueue() {
   const pa = (window as any).pa;
-  if (!pa?.sendEvent) return;
+  if (!pianoAllowed || !pa?.sendEvent) return;
   while (pendingEvents.length) {
     const queued = pendingEvents.shift();
     if (queued) pa.sendEvent(queued.eventName, queued.properties);
@@ -167,55 +170,55 @@ export function getStandaloneMode() {
 
 export function setTrackingContext(properties: PianoProperties) {
   persistentContext = cleanProperties({ ...persistentContext, ...properties });
+  setPosthogTrackingContext(persistentContext);
   const pa = (window as any).pa;
-  if (pianoEnabled && pa?.setProperties) {
+  if (pianoEnabled && pianoAllowed && pa?.setProperties) {
     pa.setProperties(persistentContext, { persistent: true });
   }
 }
 
-export function initPianoTracking(properties: PianoProperties = {}) {
-  persistentContext = cleanProperties({ ...persistentContext, ...properties });
-  if (!pianoEnabled) {
-    if (import.meta.env.DEV) console.info("[Piano disabled]", persistentContext);
-    return Promise.resolve();
+function ensurePianoInitialized(): Promise<void> {
+  if (!pianoEnabled || !pianoAllowed) return Promise.resolve();
+  const w = window as any;
+  if (w.pa?.sendEvent && initPromise) {
+    w.pa.consent?.setMode?.("opt-in");
+    return initPromise;
   }
-
   if (initPromise) return initPromise;
-
   initPromise = (async () => {
     configureConsentLayer();
     await loadPianoSdk();
     const pa = (window as any).pa;
-    if (!pa) throw new Error("Piano Analytics SDK ist nach dem Laden nicht verfügbar.");
-
-    pa.setConfigurations({
-      site: pianoSiteId,
-      collectDomain: pianoCollectDomain
-    });
-
-    if (Object.keys(persistentContext).length && pa.setProperties) {
-      pa.setProperties(persistentContext, { persistent: true });
-    }
-
+    if (!pa?.sendEvent) throw new Error("Piano Analytics SDK konnte nicht initialisiert werden.");
+    // Einwilligung könnte während des asynchronen SDK-Ladens widerrufen worden sein.
+    if (!pianoAllowed) { pa.consent?.setMode?.("opt-out"); return; }
+    pa.setConfigurations({site: pianoSiteId, collectDomain: pianoCollectDomain});
+    pa.consent?.setMode?.("opt-in");
+    if (Object.keys(persistentContext).length) pa.setProperties?.(persistentContext, { persistent: true });
     flushQueue();
-  })().catch((error) => {
-    console.warn("[Piano] Initialisierung fehlgeschlagen:", error);
-    initPromise = null; // Bei erneutem Versuch SDK-Laden wieder ermöglichen.
-  });
-
+  })().catch(error => { console.warn("[Piano] Initialisierung fehlgeschlagen:", error); initPromise = null; });
   return initPromise;
 }
 
+export function initPianoTracking(properties: PianoProperties = {}): Promise<void> {
+  persistentContext = cleanProperties({ ...persistentContext, ...properties });
+  initPosthogTracking(persistentContext);
+  // VOR der ausdrücklichen Zustimmung kein Laden des Piano-SDK und keine Requests.
+  return ensurePianoInitialized();
+}
+
 export function trackEvent(eventName: string, properties: PianoProperties = {}) {
+  sendToPosthog(eventName, properties);
   if (customVideoEventNames.has(eventName) && !customVideoEventsEnabled) return; // Nur wenn Custom Video statt A/V Insights freigegeben ist.
   const clean = cleanProperties(properties);
+  if (eventName === "page.display") latestPianoPage = { eventName, properties: clean, at: Date.now() };
   const debugPayload = { ...persistentContext, ...clean };
 
   if (import.meta.env.DEV || !pianoEnabled) {
     console.info("[Tracking]", eventName, debugPayload);
   }
 
-  if (!pianoEnabled) return;
+  if (!pianoEnabled || !pianoAllowed) return;
 
   const pa = (window as any).pa;
   if (pa?.sendEvent) {
@@ -229,4 +232,27 @@ export function trackOnce(key: string, eventName: string, properties: PianoPrope
   if (sentOnce.has(key)) return;
   sentOnce.add(key);
   trackEvent(eventName, properties);
+}
+
+// Einheitlicher Consent-Vertrag für Piano und PostHog, unabhängig schaltbar.
+if (typeof window !== "undefined") {
+  window.addEventListener("medi:analytics-consent", (event: Event) => {
+    const next = (event as CustomEvent<{ piano?: boolean }>).detail?.piano === true;
+    if (next === pianoAllowed) return;
+    pianoAllowed = next;
+    const pa = (window as any).pa;
+    if (!next) {
+      pendingEvents.length = 0;
+      pa?.consent?.setMode?.("opt-out");
+      return;
+    }
+    if (!pianoEnabled) return;
+    void ensurePianoInitialized();
+    // Nur die aktuell angezeigte Seite nachmelden, keine vergangenen Interaktionen.
+    if (latestPianoPage) {
+      const page = latestPianoPage;
+      if (pa?.sendEvent) pa.sendEvent("page.display", page.properties);
+      else pendingEvents.push(page);
+    }
+  });
 }

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hubConfig, modules, type Cta, type HubModule, type ModuleScreen } from "./content";
+import AnalyticsConsent from "./consent/AnalyticsConsent";
+import PosthogDiagnostics from "./tracking/PosthogDiagnostics";
 import {
   getStandaloneMode,
   initPianoTracking,
@@ -771,12 +773,11 @@ export default function App() {
     setView({ type: "contact" });
   };
 
+  let screen: ReactNode;
   if (view.type === "contact") {
-    return <ContactScreen setView={setView} />;
-  }
-
-  if (view.type === "module" && activeModule) {
-    return (
+    screen = <ContactScreen setView={setView} />;
+  } else if (view.type === "module" && activeModule) {
+    screen = (
       <ModuleScreen
         module={activeModule}
         screenIndex={view.screenIndex}
@@ -784,14 +785,15 @@ export default function App() {
         openContact={openContact}
       />
     );
+  } else {
+    screen = (
+      <HomeScreen
+        openModule={(moduleId) => setView({ type: "module", moduleId, screenIndex: 0 })}
+        openContact={openContact}
+        installMode={installMode}
+        requestInstall={requestInstall}
+      />
+    );
   }
-
-  return (
-    <HomeScreen
-      openModule={(moduleId) => setView({ type: "module", moduleId, screenIndex: 0 })}
-      openContact={openContact}
-      installMode={installMode}
-      requestInstall={requestInstall}
-    />
-  );
+  return <>{screen}<AnalyticsConsent /><PosthogDiagnostics /></>;
 }

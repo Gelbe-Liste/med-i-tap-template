@@ -78,7 +78,7 @@ export const hubConfig = {
     imprintLabel: "Impressum",
     privacyLabel: "Datenschutz",
     imprintHref: "/impressum.html",
-    privacyHref: "/datenschutz.html"
+    privacyHref: "https://www.gelbe-liste.de/datenschutz"
   }
 };
 

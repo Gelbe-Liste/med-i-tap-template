@@ -1,0 +1,15 @@
+{
+  "date": "2026-11-26",
+  "product": "med.i.tap",
+  "version": "22",
+  "tracking_version": "posthog-eu-vercel-proxy",
+  "base": "med.i.tap v20",
+  "transport_reference": "med.i.scroll v6.11 verified in PostHog Activity",
+  "capture_endpoint": "/_medi/r",
+  "proxy_target": "https://eu.i.posthog.com/i/v0/e/",
+  "production_configuration": "Vercel Environment Variables; token not bundled",
+  "piano_preserved": true,
+  "piano_enabled_by_default": false,
+  "consent_required": true,
+  "notes": "Vercel build and live PostHog reception still require verification."
+}

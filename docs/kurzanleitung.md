@@ -1,3 +1,5 @@
+> **Hinweis zur Version v22:** Dieses Dokument beschreibt einen früheren Entwicklungsstand. Für die aktuelle PostHog-Anbindung und Datenschutz-Verlinkung gilt ausschließlich `START-HIER-VERCEL.md` sowie `UPDATE-2026-11-26-v22-POSTHOG-VERCEL-PROXY.md`.
+
 # Kurzanleitung für neue Projekte
 
 1. ZIP entpacken oder Projekt in StackBlitz/GitHub importieren.
