@@ -795,5 +795,5 @@ export default function App() {
       />
     );
   }
-  return <>{screen}<AnalyticsConsent /><PosthogDiagnostics /></>;
+  return <>{screen}<AnalyticsConsent projectId={hubConfig.analytics.projectId} /><PosthogDiagnostics /></>;
 }
